@@ -1,11 +1,13 @@
 ---
 type: design
-status: draft
+status: superseded
 tags: [interfaces, mcp, agents]
-updated: 2026-10-27
+updated: 2026-12-09
 ---
 
 # MCP Server Tool Catalog (draft)
+
+> Superseded 2026-12-09 by [[ADR-0015 Remove MCP Server, LLM Policy and Bindings]]. The MCP server, the llm policy and live play were removed; this note is kept as history.
 
 These are workflow-shaped and namespaced `kiln_*` tools, served by `kiln mcp serve` as the `kiln` MCP server ([[AI-Agent Integration Research]]). The target is **≤ 10 tools** for the core server. Live-play tools sit behind a separate toolset flag so they don't spend context when unused.
 
@@ -46,7 +48,7 @@ These are workflow-shaped and namespaced `kiln_*` tools, served by `kiln mcp ser
 - `kiln_sim_compare` adds `paired_ci95` per deck when both runs played the same seeds and seat orders (common random numbers).
 - `kiln_rules_scenario` returns `result` in the scenario format's words (`win P1 on turn 3`, `draw on turn N`, `in_progress`).
 - Errors come back as tool errors (`isError`) with the fix: unknown spec keys name the closest key, unknown runs point to `kiln_sim_run`, and misspelled cards get suggestions.
-- `tools/mcp-smoke/smoke.py` drives every tool over stdio.
+- `tools/mcp-smoke/smoke.py` drove every tool over stdio (removed with the server, ADR-0015).
 
 ## Evaluation (M8)
 Write about 15 realistic agent tasks (US-1 through US-8 variants), run them with Claude, and measure success, tool calls, tokens and errors. Iterate on descriptions.

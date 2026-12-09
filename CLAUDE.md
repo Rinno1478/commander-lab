@@ -1,7 +1,7 @@
 # CLAUDE.md: orientation for AI sessions
 
 ## Project
-**Kiln** (crate `kiln-mtg`, CLI binary `kiln`) is a Rust MTG rules engine plus a simulation lab. Crates use the `kiln-` prefix, MCP tools the `kiln_` prefix (see `docs/10 Decisions/ADR-0013 Project Name.md`). The headline use case: an AI agent runs "deck X vs Y, Z, C in a cEDH pod" for thousands of games and gets statistics. Commander-first, with N players from day one. **Current phase: M11 (full card pool: coverage dashboard, 124 more verified cards, new mechanics such as flashback, convoke, suspend and cost reductions) done on its proxy measure; M12 next, and the card long tail continues (`kiln data coverage --dashboard --next N`). Tournament decklists for the real M11 measure wait on data access (Q43); the API-backed US-6 run waits for the user's go-ahead (Q42).** The engine executes card IR v1; the card library (ADR-0007 hybrid, accepted) supports 3,161 Commander-legal cards, 402 of them verified (see `docs/06 Card Data/Coverage Report.md`). Four verified 100-card Commander test decks are in `tests/fixtures/decks/`; example experiment specs are in `examples/specs/`. Check `docs/09 Roadmap/Roadmap.md` for the active milestone.
+**Kiln** (crate `kiln-mtg`, CLI binary `kiln`) is a Rust MTG rules engine plus a simulation lab. Crates use the `kiln-` prefix (see `docs/10 Decisions/ADR-0013 Project Name.md`). The headline use case: an AI agent runs "deck X vs Y, Z, C in a cEDH pod" for thousands of games and gets statistics. Commander-first, with N players from day one. **Current phase: the engine-core rewrite is in progress (design `docs/superpowers/specs/2026-12-09-engine-core-design.md`, ADR-0016 proposed). Plan E1 is done: the `kiln-core` skeleton and the `kiln-parity` lockstep oracle, whose 3,740-game E1 gate matches the old engine decision by decision. Plan E2 (the casting flow: costs, mana, the stack, resolution, targets) is next. Before it, M11 (full card pool) was done on its proxy measure; the card long tail continues (`kiln data coverage --dashboard --next N`), and tournament decklists for the real M11 measure wait on data access (Q43).** The engine executes card IR v1; the card library (ADR-0007 hybrid, accepted) supports 3,161 Commander-legal cards, 402 of them verified (see `docs/06 Card Data/Coverage Report.md`). Four verified 100-card Commander test decks are in `tests/fixtures/decks/`; example experiment specs are in `examples/specs/`. Check `docs/09 Roadmap/Roadmap.md` for the active milestone.
 
 ## Where things are
 - `crates/` is the Cargo workspace (layout in `docs/03 Architecture/Crate Layout.md`). The CLI binary is `kiln` (`crates/kiln-mtg`).
@@ -10,8 +10,9 @@
 - `tests/scenarios/*.yaml` are CR-cited rules scenarios on synthetic cards (format: `docs/08 Testing/Scenario File Format.md`); `tests/golden/*.json` are golden replays (re-bless with `KILN_BLESS=1 cargo test -p kiln-sim --test golden` and say why).
 - `tests/fixtures/` holds **synthetic** card fixtures (`cards-mini.jsonl` in Scryfall's shape; `synthetic-ir-cards.yaml`, made-up IR cards for engine tests) and decklists. Real card data stays in `data/cache/` (gitignored).
 - Experiments: `kiln-protocol` holds the wire formats (`kiln-spec/1`, `kiln-report/1`, game records; JSON Schemas in `crates/kiln-protocol/schemas/`, re-bless with `KILN_BLESS=1 cargo test -p kiln-protocol --test schemas`). `kiln-sim::experiment` resolves decks, plays games, checkpoints `runs/<name>/games.jsonl` and builds reports from those records. `runs/` is gitignored.
+- New engine core (in progress): `crates/kiln-core` is the rewrite of the engine's core (design `docs/superpowers/specs/2026-12-09-engine-core-design.md`, ADR-0016 proposed). It sits beside `kiln-engine` until the switch; E1 covers lands-only games. `crates/kiln-parity` runs both engines in lockstep and compares them decision by decision (known differences in `crates/kiln-parity/src/known.rs`); it goes away with `kiln-engine` at the switch.
 - Search AI: `crates/kiln-search` (SO-ISMCTS, ADR-0014), determinization in `crates/kiln-engine/src/determinize.rs`, puzzles in `tests/puzzles/` (`kiln_testkit::puzzle`).
-- Agents: `crates/kiln-playbook` (Rhai playbooks), `crates/kiln-mcp` (MCP tools), `docs/agents/` (AGENT_GUIDE, eval suite), `llms.txt`, `.claude/skills/kiln-sim/`.
+- Agents: `crates/kiln-playbook` (Rhai playbooks), `.claude/skills/kiln-sim/`. The MCP server, the llm policy, live play and the Python/WASM crates were removed (ADR-0015).
 - `tools/corpus-analysis/` has Python scripts for Oracle-text statistics. Run them with `python3 -I`.
 - `docs/` is an Obsidian vault and the source of truth for scope and design. The hub is `docs/00 Home.md`.
 - Decisions are in `docs/10 Decisions/` (ADRs). **Don't contradict an Accepted ADR. Supersede it with a new ADR instead.**
@@ -35,17 +36,16 @@ cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --all --check
 ./target/release/kiln dev cr-check      # every `CR x.y` citation in docs/ and crates/ must exist in the CR
 ./target/release/kiln data build --input docs/_external/oracle-cards.jsonl.gz --source-date 2026-10-20
 ./target/release/kiln deck check tests/fixtures/decks/kinnan.txt --json
+./target/release/kiln dev parity --suite e1 --threads 22   # old engine vs kiln-core, decision by decision (E1: lands-only games)
 ./target/release/kiln dev fuzz --games 10000 --invariants --views --replay-every 100   # engine fuzzing (--verified / --library for real cards; --commander, --concede N)
 ./target/release/kiln dev fuzz --verified --decks tests/fixtures/decks/{kinnan-verified,thrasios-tymna,najeela,rograkh-silas}.txt --policy mixed   # real decks
 ./target/release/kiln sim run examples/specs/m6-pod.yaml --threads 2                  # an experiment (kiln-spec/1) → runs/m6-pod/report.md
 ./target/release/kiln game inspect runs/m6-pod 247                                    # replay one game of a run with its events
 ./target/release/kiln playbook check tests/fixtures/decks/najeela.txt examples/playbooks/najeela.rhai   # check a playbook
-./target/release/kiln mcp serve --workdir /tmp/kiln-work                              # MCP server (stdio) for agents; see docs/agents/AGENT_GUIDE.md
 ./target/release/kiln data coverage --dashboard --decklists tests/fixtures/decks --next 50   # coverage dashboard and next cards to verify
 ./target/release/kiln dev verify-cards --list                                          # real-card verification (needs the card DB)
 ./target/release/kiln dev puzzles --policy search                                      # puzzle suite (tests/puzzles/; --policy greedy, --iterations N)
 ./target/release/kiln judge examples/judge/us5-oracle-notion-thief.yaml               # rules judge REPL (-c "why-not Cast X" -c 0 …)
-./target/release/kiln mcp serve --workdir /tmp/kiln-work --live                       # plus the live-play tools
 ./target/release/kiln sim run examples/specs/m9-ladder-najeela.yaml --threads 2        # search vs greedy mirror (about 4 min)
 cargo bench -p kiln-engine                                                             # clone / enumeration / game benchmarks
 ```

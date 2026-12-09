@@ -18,3 +18,9 @@ runs/
 
 # Claude Code worktrees
 .claude/worktrees/
+
+# Recorded baseline runs (tools/baseline)
+data/baseline/
+
+# Python bytecode
+__pycache__/
